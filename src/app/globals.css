@@ -1678,3 +1678,25 @@ html.boss-active .snowfall, html.boss-active .snow-bank { opacity: 0; transition
   .xmas-bulb, .deck-record .shine, .deck-controls.is-hint, .deck-notes i, .pixel-buddy[data-state="dj-on"] .buddy-sprite { animation: none; }
 }
 @media print { .snowfall, .snow-bank, .buddy-deck { display: none; } }
+
+/* ── Pop-up TV for YouTube songs on the turntable ─────────── */
+.deck-tv { position: fixed; bottom: 210px; z-index: 42; width: 260px; padding: 6px 8px 8px; background: #2a302a; border: 2px solid #0e110e; border-radius: 8px; box-shadow: inset 0 0 0 2px #3a433a, 4px 4px 0 #0009, 0 0 24px #f6cf6222; animation: buddy-pop 200ms steps(3) both; }
+.deck-tv-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-family: var(--font-pixel), monospace; font-size: 6px; color: #f6cf62; }
+.deck-tv-light { width: 6px; height: 6px; flex: none; background: #4a1f1c; }
+.deck-tv-light.on { background: #ff4d4d; box-shadow: 0 0 6px #ff4d4d; animation: xmas-blink 1.2s steps(1) infinite; }
+.deck-tv-title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
+.deck-tv-close { width: 18px; height: 18px; flex: none; display: grid; place-items: center; padding: 0; background: #1b221b; border: 1px solid var(--border); border-radius: 3px; color: var(--ink); cursor: pointer; }
+.deck-tv-close svg { width: 7px; height: 7px; image-rendering: pixelated; }
+.deck-tv-close:hover { border-color: #ff4d4d; color: #ff4d4d; }
+.deck-tv-close:focus-visible { outline: 2px dashed var(--lcd); outline-offset: 2px; }
+.deck-tv-screen { width: 240px; height: 200px; background: #000; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 2px #0e110e; }
+.deck-tv-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+.deck-tv-legs { position: absolute; left: 0; right: 0; top: 100%; height: 6px; }
+.deck-tv-legs i { position: absolute; top: 0; width: 6px; height: 6px; background: #0e110e; }
+.deck-tv-legs i:first-child { left: 30px; } .deck-tv-legs i:last-child { right: 30px; }
+@media (max-width: 767px) {
+  .deck-tv { left: 0 !important; right: 0; margin: 0 auto; bottom: 175px; width: 236px; }
+  .deck-tv-screen { width: 216px; }
+}
+@media (prefers-reduced-motion: reduce) { .deck-tv, .deck-tv-light.on { animation: none; } }
+@media print { .deck-tv { display: none; } }

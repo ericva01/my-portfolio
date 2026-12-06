@@ -1,5 +1,5 @@
 export type YouTubePlayer = {
-  playVideo(): void; stopVideo(): void; mute(): void; unMute(): void;
+  playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void;
   setVolume(volume: number): void; isMuted(): boolean; destroy(): void;
 };
 type PlayerEvent = { target: YouTubePlayer; data: number };

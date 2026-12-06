@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOSS_IDS, BattleHud, BossBattle, BossSprite, type BossId, type HeroView, type HudSnapshot, type Skill } from "./buddy-battle";
 import { Jukebox, TRACKS } from "./chiptune";
+import { DeckTv } from "./deck-tv";
 import { isChristmasSeason } from "@/lib/season";
 
 /* ─────────────────────────────────────────────────────────────
@@ -458,6 +459,12 @@ const DJ_LINES = ["This one's a classic!", "*nods to the beat*", "Ho ho ho! Turn
 const DJ_POKE = ["Shh, I'm DJing!", "Got a request? Hit NEXT!", "Don't scratch the vinyl!"];
 const DJ_END = ["DJ Eric, signing off!", "Mic drop. Back to work!", "Keep it spinning for me!"];
 const XMAS_IDLE = ["Merry Christmas!", "Let it snow, let it deploy!", "All I want for Xmas is green CI.", "Ho ho ho!"];
+/* Turntable playlist: the 8-bit carols, then songs played through YouTube's own player. */
+type Song = { title: string; youtube?: string };
+const PLAYLIST: Song[] = [
+  ...TRACKS.map((t) => ({ title: t.title })),
+  { title: "Last Christmas - Preap Sovath", youtube: "kMQcy7GZPy0" },
+];
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 const SPEED = 62; // walk px/s
@@ -1283,27 +1290,40 @@ export function PixelBuddy() {
     say(pick(DJ_GO));
   };
 
+  const setMusic = (on: boolean) => { musicRef.current = on; setMusicOn(on); };
+  const isYouTube = (index: number) => !!PLAYLIST[index].youtube;
+
   const toggleMusic = () => {
-    const box = getJukebox();
-    const on = box.toggle();
-    musicRef.current = on;
-    setMusicOn(on);
     setDeckHint(false);
-    if (on) callToDeck(`Now playing: ${box.track.title}!`);
+    let on: boolean;
+    if (isYouTube(trackIdx)) on = !musicOn;
+    else on = getJukebox().toggle();
+    setMusic(on);
+    if (on) callToDeck(`Now playing: ${PLAYLIST[trackIdx].title}!`);
     else if (mode.current === "dj") { feel("annoyed", 1200); say("Aww, paused."); }
   };
-  const changeTrack = (step: number) => {
+  const selectTrack = (index: number, announce = true) => {
+    const next = (index + PLAYLIST.length) % PLAYLIST.length;
     const box = getJukebox();
-    const track = box.next(step);
-    setTrackIdx(box.trackIndex);
+    if (isYouTube(next)) box.pause();
+    else { box.select(next); box.play(); }
+    setTrackIdx(next);
     setDeckHint(false);
-    if (!box.playing) {
-      box.play();
-      musicRef.current = true;
-      setMusicOn(true);
-    }
+    setMusic(true);
     setJump((j) => j + 1);
-    callToDeck(`Next up: ${track.title}!`);
+    if (announce) callToDeck(isYouTube(next) ? `Ooh, ${PLAYLIST[next].title}! My favourite!` : `Next up: ${PLAYLIST[next].title}!`);
+  };
+  const changeTrack = (step: number) => selectTrack(trackIdx + step);
+  const closeTv = () => {
+    setMusic(false);
+    setTrackIdx(0);
+    getJukebox().select(0);
+    if (mode.current === "dj") say("Back to the carols then!");
+  };
+  const onTvError = () => {
+    say("Hmm, that song won't play here. Skipping!");
+    feel("annoyed", 1600);
+    selectTrack(trackIdx + 1, false);
   };
 
   /* Drag & drop treats from the snack tray (mouse + touch). */
@@ -1413,9 +1433,22 @@ export function PixelBuddy() {
         </button>
         <span className="deck-title" aria-live="polite">
           <NoteIcon />
-          <span>{musicOn ? TRACKS[trackIdx].title : "PAUSED"}</span>
+          <span>{musicOn ? PLAYLIST[trackIdx].title : "PAUSED"}</span>
         </span>
       </div>
+      {PLAYLIST[trackIdx].youtube && (
+        <DeckTv
+          videoId={PLAYLIST[trackIdx].youtube!}
+          title={PLAYLIST[trackIdx].title}
+          playing={musicOn}
+          left={deckX + 12}
+          onPlayingChange={setMusic}
+          onEnded={() => selectTrack(trackIdx + 1, false)}
+          onError={onTvError}
+          onClose={closeTv}
+        />
+      )}
+
       <div ref={deckEl} className={`buddy-deck ${musicOn ? "is-playing" : ""} ${hud ? "is-hidden" : ""}`} style={{ left: deckX }}>
         <span className="deck-notes" aria-hidden="true"><i><NoteIcon /></i><i><NoteIcon /></i><i><NoteIcon /></i></span>
         <Turntable playing={musicOn} festive={festive} />

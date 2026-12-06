@@ -203,7 +203,11 @@ export class Jukebox {
   toggle() { if (this.playing) this.pause(); else this.play(); return this.playing; }
 
   next(step = 1) {
-    this.trackIndex = (this.trackIndex + step + TRACKS.length) % TRACKS.length;
+    return this.select(this.trackIndex + step);
+  }
+
+  select(index: number) {
+    this.trackIndex = ((index % TRACKS.length) + TRACKS.length) % TRACKS.length;
     if (this.ctx) this.startTrack();
     if (this.playing) { void this.ctx?.resume(); this.schedule(); }
     else this.voices = [];
