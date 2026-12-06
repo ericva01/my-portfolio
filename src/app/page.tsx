@@ -9,6 +9,7 @@ import { RetroTVIntro, ReplayIntro } from "@/components/retro-tv-intro";
 import { WaveTechShowcase } from "@/components/wave-tech-showcase";
 import { RetroTVRemoteCursor } from "@/components/retro-tv-remote-cursor";
 import { PixelBuddy } from "@/components/pixel-buddy";
+import { Snowfall } from "@/components/snowfall";
 
 export default function Home() {
   return (
@@ -144,6 +145,7 @@ export default function Home() {
           <span aria-hidden="true">[ END ]</span>
         </div>
       </footer>
+      <Snowfall />
       <PixelBuddy />
     </Motion>
   );

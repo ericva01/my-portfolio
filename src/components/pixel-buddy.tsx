@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOSS_IDS, BattleHud, BossBattle, BossSprite, type BossId, type HeroView, type HudSnapshot, type Skill } from "./buddy-battle";
+import { Jukebox, TRACKS } from "./chiptune";
+import { isChristmasSeason } from "@/lib/season";
 
 /* ─────────────────────────────────────────────────────────────
    Pixel Eric — an 8-bit avatar that lives at the bottom of the
@@ -69,11 +71,11 @@ const SIT_BODY = [
 const SIT_LEGS = ["..nPPPPPPPPPPPP.", ".CCCCCCCC..PPP..", ".C.....C..BBBB.."];
 
 type Pose = "idle" | "step" | "pass" | "wave" | "drink" | "held1" | "held2" | "fall" | "land" | "sit1" | "sit2" | "cross"
-  | "punch" | "cast" | "charge" | "watch1" | "watch2";
+  | "punch" | "cast" | "charge" | "watch1" | "watch2" | "dj1" | "dj2";
 type Emotion = "neutral" | "happy" | "excited" | "tipsy" | "angry" | "annoyed" | "dizzy" | "scared" | "fierce" | "watching";
 type Treat = "coffee" | "beer";
 type FloorItem = { id: number; kind: Treat; x: number; fall: number };
-type Mode = "free" | "held" | "falling" | "working" | "watching" | "battle";
+type Mode = "free" | "held" | "falling" | "working" | "watching" | "battle" | "dj";
 
 const WATCH_BODY = ["...NNNWWWWNNN...", "..NNNNnWWnNNNN..", "..NNNNNnnNNNNN..", "..nNNNNNNNNNNn.."];
 const WATCH_LEGS = ["..PPPPPPPPPPPP..", ".BBPPPPPPPPPPBB."];
@@ -152,6 +154,8 @@ function buildRows(pose: Pose, emotion: Emotion, blink: boolean, talking: boolea
   }
   let body = BODY;
   if (pose === "cross") body = BODY_CROSS;
+  else if (pose === "dj1") body = BODY.map((row, y) => (y === 3 ? "..NNNNNNNNNNNNSS" : y === 6 ? "..SNNNNNNNNNNn.." : row));
+  else if (pose === "dj2") body = BODY.map((row, y) => (y === 4 ? "..NNNNNNNNNNNNSS" : y === 6 ? "..SNNNNNNNNNNn.." : row));
   else if (pose === "punch") body = BODY.map((row, y) => (y === 3 ? "..NNNNNNNNNNNNSS" : y === 6 ? "..SNNNNNNNNNNn.." : row));
   else if (pose === "cast") body = BODY.map((row, y) => (y === 3 || y === 4 ? "..NNNNNNNNNNNNSS" : y === 6 ? "..nNNNNNNNNNNn.." : row));
   else if (pose === "wave" || pose === "drink") body = BODY.map((row, y) => (y === 6 ? "..SNNNNNNNNNNn.." : row));
@@ -190,13 +194,24 @@ function TreatSprite({ kind }: { kind: Treat }) {
   );
 }
 
-function Sprite({ pose, emotion, blink, talking, held, powered }: { pose: Pose; emotion: Emotion; blink: boolean; talking: boolean; held: Treat | null; powered: boolean }) {
+/* Santa hat, drawn over the top rows of the head (16 wide). */
+const SANTA_HAT = [
+  "......RRRRR.....",
+  "....rRRRRRRRRR..",
+  "...rRRRRRRRRRWW.",
+  "..WWWWWWWWWWWWW.",
+];
+const HAT_PALETTE: Record<string, string> = { R: "#d23a3a", r: "#a82828", W: "#f4efe6" };
+
+function Sprite({ pose, emotion, blink, talking, held, powered, festive }: { pose: Pose; emotion: Emotion; blink: boolean; talking: boolean; held: Treat | null; powered: boolean; festive: boolean }) {
   const palette = { ...BASE, ...(emotion === "angry" ? ANGRY_SKIN : {}), ...(powered ? POWER_UP : {}) };
   const armsUp = pose === "held1" || pose === "held2" || pose === "fall";
   const watching = pose === "watch1" || pose === "watch2";
+  const headTop = watching ? 6 : pose === "sit1" || pose === "sit2" ? 4 : 0;
   return (
     <svg viewBox="0 0 16 24" className="buddy-sprite" shapeRendering="crispEdges" aria-hidden="true">
       {pixels(buildRows(pose, emotion, blink, talking, powered), palette)}
+      {festive && !powered && <g className="buddy-santa-hat" transform={`translate(0 ${headTop})`}>{pixels(SANTA_HAT, HAT_PALETTE, "hat")}</g>}
       {watching && (
         <g className="buddy-popcorn">
           {/* hands holding the bucket */}
@@ -246,7 +261,7 @@ function Sprite({ pose, emotion, blink, talking, held, powered }: { pose: Pose; 
 }
 
 /* ── Desk (24×16) ──────────────────────────────────────────── */
-function Desk({ on }: { on: boolean }) {
+function Desk({ on, festive }: { on: boolean; festive: boolean }) {
   return (
     <svg viewBox="0 0 24 16" className="buddy-desk-art" shapeRendering="crispEdges" aria-hidden="true">
       {/* plant */}
@@ -276,6 +291,71 @@ function Desk({ on }: { on: boolean }) {
       <rect x="1" y="11" width="2" height="5" fill="#5a3f28" />
       <rect x="21" y="11" width="2" height="5" fill="#5a3f28" />
       <rect x="3" y="13" width="18" height="1" fill="#4a3424" />
+      {festive && <FestiveTrim width={24} top={9} />}
+    </svg>
+  );
+}
+
+/** Snow on the table top and a string of blinking lights along its edge. */
+function FestiveTrim({ width, top, from = 0 }: { width: number; top: number; from?: number }) {
+  const colors = ["#ff4d4d", "#f6cf62", "#7ec860", "#6aa0ff"];
+  const bulbs = [];
+  for (let x = from + 1, i = 0; x < from + width - 1; x += 3, i++) {
+    bulbs.push(<rect key={x} className={`xmas-bulb b${i % 2}`} x={x} y={top + 1} width="1" height="1" fill={colors[i % colors.length]} />);
+  }
+  return (
+    <g aria-hidden="true">
+      <rect x={from} y={top - 0.5} width={width} height="0.5" fill="#f4f7f2" />
+      <rect x={from + 2} y={top - 1} width="4" height="0.5" fill="#f4f7f2" />
+      <rect x={from + width - 7} y={top - 1} width="3" height="0.5" fill="#f4f7f2" />
+      <rect x={from} y={top + 0.5} width={width} height="0.25" fill="#2b4a26" />
+      {bulbs}
+    </g>
+  );
+}
+
+/* ── Turntable on a record cabinet (20×16) ─────────────────── */
+const SLEEVES = ["#d23a3a", "#f6cf62", "#7ec860", "#6aa0ff", "#e27d74", "#eef0ea", "#4f9a3c", "#d23a3a", "#f6cf62"];
+function Turntable({ playing, festive }: { playing: boolean; festive: boolean }) {
+  return (
+    <svg viewBox="0 0 20 16" className="buddy-turntable-art" shapeRendering="crispEdges" aria-hidden="true">
+      {/* cabinet full of records */}
+      <rect x="2" y="8" width="16" height="8" fill="#6b4a2e" />
+      <rect x="2" y="8" width="16" height="1" fill="#8a6440" />
+      <rect x="4" y="10" width="12" height="5" fill="#2a1d14" />
+      {SLEEVES.map((c, i) => <rect key={i} x={5 + i * 1.15} y={i % 3 === 1 ? 12 : 11} width="1" height={i % 3 === 1 ? 3 : 4} fill={c} />)}
+      {/* deck */}
+      <rect x="1" y="5" width="18" height="3" fill="#232823" />
+      <rect x="1" y="5" width="18" height="1" fill="#3a403a" />
+      <rect className="deck-led" x="15" y="6.5" width="1" height="0.8" fill={playing ? "#7ec860" : "#1f3a1f"} />
+      <rect x="17" y="6.5" width="1" height="0.8" fill={playing ? "#e2574c" : "#4a1f1c"} />
+      {/* record */}
+      <g className={playing ? "deck-record is-spinning" : "deck-record"}>
+        <rect x="4" y="3" width="8" height="1" fill="#111" />
+        <rect x="3" y="4" width="10" height="1" fill="#111" />
+        <rect x="4" y="5" width="8" height="1" fill="#161616" />
+        <rect x="7" y="4" width="2" height="1" fill="#d23a3a" />
+        <rect className="shine s1" x="5" y="3" width="1" height="1" fill="#5a5f58" />
+        <rect className="shine s2" x="11" y="4" width="1" height="1" fill="#5a5f58" />
+        <rect className="shine s3" x="9" y="5" width="1" height="1" fill="#5a5f58" />
+        <rect className="shine s4" x="4" y="4" width="1" height="1" fill="#5a5f58" />
+      </g>
+      {/* tone arm */}
+      <rect x="15" y="3" width="2" height="2" fill="#8a8f86" />
+      {playing ? (
+        <><rect x="12" y="2" width="4" height="1" fill="#c8cfbe" /><rect x="11" y="3" width="1" height="1" fill="#c8cfbe" /></>
+      ) : (
+        <rect x="16" y="0" width="1" height="3" fill="#c8cfbe" />
+      )}
+      {festive && <FestiveTrim width={16} top={9} from={2} />}
+    </svg>
+  );
+}
+
+function NoteIcon() {
+  return (
+    <svg viewBox="0 0 6 7" shapeRendering="crispEdges" aria-hidden="true">
+      <path d="M2 0h4v2H3v4H2v1H0V5h2zM5 2h1v3H5v1H3V5h2z" fill="currentColor" />
     </svg>
   );
 }
@@ -371,6 +451,13 @@ const AFTER_LINES: Record<Treat, string[]> = {
   coffee: ["Ahh! Now compiling at 2x speed!", "Coffee: the real CI/CD fuel.", "Fully caffeinated. Let's ship!"],
   beer: ["Cheers! Just one... hic!", "Deploying on Friday? Sure! hic!", "Everything is green... hic!"],
 };
+const DJ_GO = ["Ooh, music! Let me DJ!", "To the decks!", "Hold on, I'll spin that!"];
+const DJ_INTRO = "You can play, pause and change the music!";
+const DJ_HINT = ["Press PLAY on the deck!", "Pick a song with the arrows!", "Wanna hear some carols? Hit PLAY!"];
+const DJ_LINES = ["This one's a classic!", "*nods to the beat*", "Ho ho ho! Turn it up!", "Merry Xmas & happy deploys!", "Scratch scratch!", "Skip it with NEXT if you like!"];
+const DJ_POKE = ["Shh, I'm DJing!", "Got a request? Hit NEXT!", "Don't scratch the vinyl!"];
+const DJ_END = ["DJ Eric, signing off!", "Mic drop. Back to work!", "Keep it spinning for me!"];
+const XMAS_IDLE = ["Merry Christmas!", "Let it snow, let it deploy!", "All I want for Xmas is green CI.", "Ho ho ho!"];
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 const SPEED = 62; // walk px/s
@@ -384,6 +471,8 @@ const buddyWidth = (el: HTMLElement | null) => el?.offsetWidth || 72;
 const buddyHeight = (el: HTMLElement | null) => (el ? el.querySelector<HTMLElement>(".buddy-body")?.offsetHeight || 108 : 108);
 const maxXFor = (el: HTMLElement | null) => Math.max(16, window.innerWidth - buddyWidth(el) - 16);
 const deskXFor = () => Math.round(Math.min(Math.max(window.innerWidth * 0.6, 240), window.innerWidth - 230));
+const deckWidth = () => (window.innerWidth < 768 ? 68 : 90);
+const deckXFor = (deskX: number) => Math.max(8, deskX - deckWidth() - 8);
 
 /** Center X of the project TV nearest the middle of the viewport, or null when none is on screen. */
 function findTvCenter(): number | null {
@@ -420,6 +509,20 @@ export function PixelBuddy() {
   const [bossLine, setBossLine] = useState("");
   const [bossEnraged, setBossEnraged] = useState(false);
   const [bossId, setBossId] = useState<BossId>("bug");
+  const [deckX, setDeckX] = useState(0);
+  const [festive, setFestive] = useState(false);
+  const [musicOn, setMusicOn] = useState(false);
+  const [trackIdx, setTrackIdx] = useState(0);
+  const [deckHint, setDeckHint] = useState(false);
+  const jukebox = useRef<Jukebox | null>(null);
+  const deckEl = useRef<HTMLDivElement>(null);
+  const deckRef = useRef(0);
+  const goingToDeck = useRef(false);
+  const djUntil = useRef(0);
+  const nextDeckAt = useRef(0);
+  const deckIntroduced = useRef(false);
+  const musicRef = useRef(false);
+  const festiveRef = useRef(false);
   const bgCanvas = useRef<HTMLCanvasElement>(null);
   const lastBoss = useRef<BossId | null>(null);
 
@@ -494,6 +597,12 @@ export function PixelBuddy() {
     nextWorkAt.current = performance.now() + 20000 + Math.random() * 20000;
   }, []);
 
+  const stopDj = useCallback(() => {
+    if (mode.current === "dj") mode.current = "free";
+    goingToDeck.current = false;
+    nextDeckAt.current = performance.now() + 30000 + Math.random() * 25000;
+  }, []);
+
   /* Drop a treat onto the floor. */
   const dropTreat = useCallback((kind: Treat, clientX: number, clientY: number) => {
     const b = battle.current;
@@ -519,6 +628,7 @@ export function PixelBuddy() {
   // Appear only after the TV intro has finished.
   useEffect(() => {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    festiveRef.current = isChristmasSeason();
     const enter = () => setReady(true);
     let raf = 0;
     if (document.documentElement.dataset.intro === "skip") raf = requestAnimationFrame(enter);
@@ -526,10 +636,16 @@ export function PixelBuddy() {
     return () => { cancelAnimationFrame(raf); window.removeEventListener("portfolio:entered", enter); };
   }, []);
 
-  // Desk position follows the viewport.
+  // Desk + turntable positions follow the viewport.
   useEffect(() => {
     if (!ready) return;
-    const place = () => { deskRef.current = deskXFor(); setDeskX(deskRef.current); };
+    const place = () => {
+      deskRef.current = deskXFor();
+      deckRef.current = deckXFor(deskRef.current);
+      setDeskX(deskRef.current);
+      setDeckX(deckRef.current);
+      setFestive(festiveRef.current);
+    };
     const raf = requestAnimationFrame(place);
     window.addEventListener("resize", place);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", place); };
@@ -540,8 +656,10 @@ export function PixelBuddy() {
     if (!ready) return;
     x.current = reduced.current ? maxX() : -80;
     target.current = reduced.current ? null : Math.min(window.innerWidth * 0.12 + 40, maxX());
-    nextWorkAt.current = performance.now() + 12000;
-    const t = window.setTimeout(() => { say("Hi there! I'm Eric. Welcome!", true); feel("happy", 2200); }, reduced.current ? 400 : 1700);
+    nextWorkAt.current = performance.now() + 30000;
+    nextDeckAt.current = performance.now() + 6500; // first stop: show off the turntable
+    const hello = festiveRef.current ? "Hi there! I'm Eric. Merry Christmas!" : "Hi there! I'm Eric. Welcome!";
+    const t = window.setTimeout(() => { say(hello, true); feel("happy", 2200); }, reduced.current ? 400 : 1700);
     return () => window.clearTimeout(t);
   }, [ready, say, feel, maxX]);
 
@@ -619,6 +737,24 @@ export function PixelBuddy() {
       return Math.abs(goal - x.current) < 1;
     };
 
+    const arriveDeck = (now: number) => {
+      goingToDeck.current = false;
+      mode.current = "dj";
+      target.current = null;
+      djUntil.current = now + (musicRef.current ? 16000 : 11000) + Math.random() * 6000;
+      if (!deckIntroduced.current) {
+        deckIntroduced.current = true;
+        waveUntil.current = now + 1800;
+        if (!musicRef.current) setDeckHint(true);
+        feel("happy", 2200);
+        say(DJ_INTRO, true);
+      } else if (musicRef.current) {
+        say(pick(DJ_LINES));
+      } else {
+        say(pick(DJ_HINT));
+      }
+    };
+
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -632,6 +768,7 @@ export function PixelBuddy() {
       const angry = now < angryUntil.current;
       const pending = itemsRef.current;
       const seatX = deskRef.current - 12 * s;
+      const djX = deckRef.current - w * 0.7;
       let isRunning = false;
       let state = "free";
 
@@ -726,7 +863,9 @@ export function PixelBuddy() {
       } else if (pending.length > 0) {
         // Run to the nearest treat.
         if (mode.current === "working") stopWorking();
+        if (mode.current === "dj") stopDj();
         goingToDesk.current = false;
+        goingToDeck.current = false;
         const half = w / 2;
         const nearest = pending.reduce((a, b) => (Math.abs(b.x - half - x.current) < Math.abs(a.x - half - x.current) ? b : a));
         const goal = Math.min(Math.max(nearest.x - half, -20), maxX() + 20);
@@ -767,6 +906,28 @@ export function PixelBuddy() {
             }
           }
         }
+      } else if (mode.current === "dj" && tvGoal !== null && !reduced.current && !musicRef.current) {
+        stopDj();
+        goingToTv.current = true;
+        target.current = tvGoal;
+        say("Ooh, a demo is on!");
+      } else if (mode.current === "dj") {
+        state = musicRef.current ? "dj-on" : "dj";
+        setFacing(1);
+        x.current = djX;
+        if (musicRef.current) setPoseOnce(Math.floor(clock / 0.32) % 2 ? "dj1" : "dj2");
+        else setPoseOnce(now < waveUntil.current ? "wave" : "dj1");
+        if (now > workTalkAt && !busy) {
+          workTalkAt = now + 7000 + Math.random() * 5000;
+          if (Math.random() < 0.7) say(pick(musicRef.current ? DJ_LINES : DJ_HINT));
+        }
+        if (now > djUntil.current && !busy) {
+          stopDj();
+          setJump((j) => j + 1);
+          say(pick(DJ_END));
+          feel("happy", 1800);
+          pauseUntil.current = now + 1500;
+        }
       } else if (mode.current === "working" && tvGoal !== null && !reduced.current) {
         stopWorking();
         goingToTv.current = true;
@@ -786,8 +947,10 @@ export function PixelBuddy() {
         }
       } else if (now < waveUntil.current) {
         setPoseOnce("wave");
-      } else if (target.current !== null && (!busy || goingToDesk.current || goingToTv.current) && !reduced.current) {
-        if (goingToTv.current) {
+      } else if (target.current !== null && (!busy || goingToDesk.current || goingToTv.current || goingToDeck.current) && !reduced.current) {
+        if (goingToDeck.current) {
+          target.current = djX;
+        } else if (goingToTv.current) {
           if (tvGoal === null) { goingToTv.current = false; target.current = x.current; }
           else target.current = tvGoal;
         } else if (tvGoal !== null) {
@@ -796,7 +959,7 @@ export function PixelBuddy() {
           target.current = tvGoal;
         }
         const far = Math.abs(target.current - x.current) > 380;
-        const run = (goingToDesk.current || goingToTv.current) && far;
+        const run = (goingToDesk.current || goingToTv.current || goingToDeck.current) && far;
         const speed = run ? RUN_SPEED * 0.8 : SPEED * boost * (tipsy ? 0.7 : 1);
         isRunning = run;
         const cadence = run ? 0.08 : boost > 1 ? 0.1 : 0.14;
@@ -809,6 +972,9 @@ export function PixelBuddy() {
             mode.current = "watching";
             watchTalkAt.current = now + 4000;
             say(pick(WATCH_START));
+          } else if (goingToDeck.current) {
+            arriveDeck(now);
+            workTalkAt = now + 7000;
           } else if (goingToDesk.current) {
             goingToDesk.current = false;
             mode.current = "working";
@@ -817,16 +983,23 @@ export function PixelBuddy() {
             say(pick(WORK_START));
           } else {
             pauseUntil.current = now + (boost > 1 ? 600 : 1800) + Math.random() * 3800;
-            if (Math.random() < 0.3) say(pick(IDLE_LINES));
+            if (Math.random() < 0.3) say(pick(festiveRef.current && Math.random() < 0.5 ? XMAS_IDLE : IDLE_LINES));
           }
         }
       } else {
         setPoseOnce("idle");
-        if (tvGoal !== null && target.current === null) {
+        if (goingToDeck.current && reduced.current) {
+          x.current = djX;
+          arriveDeck(now);
+        } else if (tvGoal !== null && target.current === null) {
           if (reduced.current) { x.current = tvGoal; mode.current = "watching"; watchTalkAt.current = now + 4000; }
           else { goingToTv.current = true; target.current = tvGoal; }
         } else if (!busy && !reduced.current && target.current === null && now > pauseUntil.current) {
-          if (now > nextWorkAt.current && Math.random() < 0.6) {
+          if (now > nextDeckAt.current && (!deckIntroduced.current || Math.random() < 0.5)) {
+            goingToDeck.current = true;
+            target.current = djX;
+            if (!deckIntroduced.current) say("Ooh, check out my turntable!");
+          } else if (now > nextWorkAt.current && Math.random() < 0.6) {
             goingToDesk.current = true;
             target.current = seatX;
           } else {
@@ -861,7 +1034,7 @@ export function PixelBuddy() {
     const onResize = () => { if (x.current > maxX()) x.current = maxX(); };
     window.addEventListener("resize", onResize);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", onResize); };
-  }, [ready, say, feel, maxX, updateItems, stopWorking]);
+  }, [ready, say, feel, maxX, updateItems, stopWorking, stopDj]);
 
   // Blink every few seconds.
   useEffect(() => {
@@ -955,6 +1128,7 @@ export function PixelBuddy() {
     }
     if (mode.current === "working") { feel("annoyed", 1400); say(pick(WORK_POKE)); return; }
     if (mode.current === "watching") { feel("annoyed", 1400); say(pick(WATCH_POKE)); return; }
+    if (mode.current === "dj") { say(musicRef.current ? pick(DJ_POKE) : DJ_INTRO, !musicRef.current); return; }
     target.current = null;
     feel("happy", 2000);
     say(CLICK_LINES[clickCount.current % CLICK_LINES.length], true);
@@ -980,11 +1154,13 @@ export function PixelBuddy() {
     if (!g.active && Math.hypot(event.clientX - g.startX, event.clientY - g.startY) > 6) {
       g.active = true;
       if (mode.current === "working") { stopWorking(); say("Hey! I was working!"); }
+      else if (mode.current === "dj") { stopDj(); say("Hey! I was DJing!"); }
       else if (mode.current === "watching") say("Noo, the movie!");
       else say(pick(HELD_LINES));
       mode.current = "held";
       target.current = null;
       goingToDesk.current = false;
+      goingToDeck.current = false;
       angryUntil.current = 0;
       feel("scared", 600000);
       document.documentElement.classList.add("buddy-grabbing");
@@ -1026,9 +1202,11 @@ export function PixelBuddy() {
     if (battle.current || !ready) return;
     const now = performance.now();
     if (mode.current === "working") stopWorking();
+    if (mode.current === "dj") stopDj();
     mode.current = "battle";
     goingToTv.current = false;
     goingToDesk.current = false;
+    goingToDeck.current = false;
     target.current = null;
     angryUntil.current = 0;
     updateItems([]);
@@ -1045,7 +1223,7 @@ export function PixelBuddy() {
     window.setTimeout(() => html.classList.remove("boss-glitch"), 1000);
     battle.current = new BossBattle(now, window.innerWidth, window.innerHeight, reduced.current, id);
     setHud(battle.current.snapshot(now));
-  }, [ready, stopWorking, updateItems]);
+  }, [ready, stopWorking, stopDj, updateItems]);
   const castSkill = useCallback((skill: Skill) => { battle.current?.use(skill, performance.now()); }, []);
   const flee = useCallback(() => { battle.current?.flee(performance.now()); }, []);
   const closeBattle = useCallback(() => { if (battle.current) battle.current.ended = true; }, []);
@@ -1080,6 +1258,53 @@ export function PixelBuddy() {
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, [hud !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── Turntable controls ── */
+  const getJukebox = () => {
+    if (!jukebox.current) {
+      jukebox.current = new Jukebox();
+      jukebox.current.onBeat = () => { const el = deckEl.current; if (el) el.dataset.beat = el.dataset.beat === "1" ? "0" : "1"; };
+    }
+    return jukebox.current;
+  };
+  useEffect(() => () => jukebox.current?.dispose(), []);
+
+  /** Walk over to the decks unless he's busy with something more important. */
+  const callToDeck = (line: string) => {
+    const now = performance.now();
+    if (battle.current || mode.current === "held" || mode.current === "falling" || now < angryUntil.current) return;
+    if (mode.current === "dj") { djUntil.current = Math.max(djUntil.current, now + 14000); say(line); return; }
+    if (mode.current === "working") stopWorking();
+    if (mode.current === "watching") mode.current = "free";
+    goingToTv.current = false;
+    goingToDesk.current = false;
+    goingToDeck.current = true;
+    target.current = deckRef.current - buddyWidth(root.current) * 0.7;
+    say(pick(DJ_GO));
+  };
+
+  const toggleMusic = () => {
+    const box = getJukebox();
+    const on = box.toggle();
+    musicRef.current = on;
+    setMusicOn(on);
+    setDeckHint(false);
+    if (on) callToDeck(`Now playing: ${box.track.title}!`);
+    else if (mode.current === "dj") { feel("annoyed", 1200); say("Aww, paused."); }
+  };
+  const changeTrack = (step: number) => {
+    const box = getJukebox();
+    const track = box.next(step);
+    setTrackIdx(box.trackIndex);
+    setDeckHint(false);
+    if (!box.playing) {
+      box.play();
+      musicRef.current = true;
+      setMusicOn(true);
+    }
+    setJump((j) => j + 1);
+    callToDeck(`Next up: ${track.title}!`);
+  };
 
   /* Drag & drop treats from the snack tray (mouse + touch). */
   const onTreatDown = (kind: Treat) => (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -1169,7 +1394,31 @@ export function PixelBuddy() {
       )}
 
       <div className={`buddy-desk ${working ? "is-on" : ""} ${hud ? "is-hidden" : ""}`} style={{ left: deskX }} aria-hidden="true">
-        <Desk on={working} />
+        <Desk on={working} festive={festive} />
+      </div>
+
+      <div className={`deck-controls ${deckHint ? "is-hint" : ""} ${musicOn ? "is-playing" : ""} ${hud ? "is-hidden" : ""}`} style={{ left: deckX + 12 }} role="group" aria-label="Turntable music player">
+        <button type="button" className="deck-btn" onClick={() => changeTrack(-1)} aria-label="Previous song" title="Previous song">
+          <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true"><path d="M0 0h1v7H0zM6 0h1v7H6V6H5V5H4V4H3V3h1V2h1V1h1z" fill="currentColor" /></svg>
+        </button>
+        <button type="button" className="deck-btn deck-play" onClick={toggleMusic} aria-label={musicOn ? "Pause music" : "Play music"} title={musicOn ? "Pause" : "Play"}>
+          {musicOn ? (
+            <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true"><path d="M1 0h2v7H1zM4 0h2v7H4z" fill="currentColor" /></svg>
+          ) : (
+            <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true"><path d="M1 0h1v1h1v1h1v1h1v1H4v1H3v1H2v1H1z" fill="currentColor" /></svg>
+          )}
+        </button>
+        <button type="button" className="deck-btn" onClick={() => changeTrack(1)} aria-label="Next song" title="Next song">
+          <svg viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true"><path d="M6 0h1v7H6zM0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z" fill="currentColor" /></svg>
+        </button>
+        <span className="deck-title" aria-live="polite">
+          <NoteIcon />
+          <span>{musicOn ? TRACKS[trackIdx].title : "PAUSED"}</span>
+        </span>
+      </div>
+      <div ref={deckEl} className={`buddy-deck ${musicOn ? "is-playing" : ""} ${hud ? "is-hidden" : ""}`} style={{ left: deckX }}>
+        <span className="deck-notes" aria-hidden="true"><i><NoteIcon /></i><i><NoteIcon /></i><i><NoteIcon /></i></span>
+        <Turntable playing={musicOn} festive={festive} />
       </div>
 
       <div className="treat-floor" aria-hidden="true">
@@ -1182,7 +1431,7 @@ export function PixelBuddy() {
 
       <div ref={shadow} className="buddy-ground-shadow" aria-hidden="true" />
 
-      <div ref={root} className={`pixel-buddy mood-${emotion} ${powered ? "is-powered" : ""}`}>
+      <div ref={root} className={`pixel-buddy mood-${emotion} ${powered ? "is-powered" : ""} ${festive ? "is-festive" : ""}`}>
         {powered && <span className="buddy-aura" aria-hidden="true"><i /><i /><i /></span>}
         {bubble && (
           <div className={`buddy-bubble ${nearRight ? "align-right" : ""} ${emotion === "angry" ? "is-angry" : ""}`} role="status" aria-live="polite">
@@ -1206,7 +1455,7 @@ export function PixelBuddy() {
             <span key={jump} className={`buddy-jump ${jump ? "is-jumping" : ""}`}>
               <span className="buddy-mood">
                 <span className={`buddy-flip ${pose === "step" && !running ? "is-bob" : ""} ${running ? "is-running" : ""}`} style={{ transform: `scaleX(${facing})` }}>
-                  <Sprite pose={pose} emotion={emotion} blink={blink} talking={talking} held={held} powered={powered} />
+                  <Sprite pose={pose} emotion={emotion} blink={blink} talking={talking} held={held} powered={powered} festive={festive} />
                 </span>
               </span>
             </span>

@@ -1618,3 +1618,63 @@ html.boss-clear main { animation: page-restore 0.9s ease both; }
 .battle-arena.arena-hacker::after { background: #4af0ff; box-shadow: 0 0 14px #4af0ff, 0 0 40px #4af0ffaa; }
 .battle-arena.arena-ransom::after { background: #ff5030; box-shadow: 0 0 14px #ff5030, 0 0 40px #ff5030aa; }
 .battle-arena.is-enraged::after { background: #ff3b3b; box-shadow: 0 0 14px #ff3b3b, 0 0 40px #ff3b3baa; }
+
+/* ── CHRISTMAS: snowfall, santa hat, festive lights ───────── */
+.snowfall { position: fixed; inset: 0; z-index: 35; width: 100vw; height: 100vh; pointer-events: none; image-rendering: pixelated; }
+.snow-bank { position: fixed; left: 0; right: 0; bottom: 0; z-index: 37; height: 12px; pointer-events: none; background: #eef3ee; opacity: 0.92;
+  clip-path: polygon(0 40%, 4% 20%, 9% 45%, 15% 15%, 22% 40%, 30% 25%, 37% 50%, 45% 18%, 53% 42%, 61% 22%, 69% 48%, 77% 20%, 85% 44%, 92% 18%, 100% 38%, 100% 100%, 0 100%);
+  box-shadow: inset 0 3px 0 #ffffff; }
+html.boss-active .snowfall, html.boss-active .snow-bank { opacity: 0; transition: opacity 400ms; }
+.xmas-bulb { animation: xmas-blink 1.2s steps(1) infinite; }
+.xmas-bulb.b1 { animation-delay: 0.6s; }
+@keyframes xmas-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+/* ── TURNTABLE (DJ corner) ────────────────────────────────── */
+.buddy-deck { position: fixed; bottom: 10px; z-index: 38; width: 90px; height: 72px; pointer-events: none; animation: buddy-fade-in 400ms ease both; }
+.buddy-deck.is-hidden { display: none; }
+.buddy-turntable-art { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.buddy-deck.is-playing .buddy-turntable-art { filter: drop-shadow(0 -2px 10px #f6cf6240); }
+.deck-record .shine { opacity: 0; }
+.deck-record.is-spinning .shine { animation: deck-shine 0.48s steps(1) infinite; }
+.deck-record.is-spinning .shine.s2 { animation-delay: 0.12s; }
+.deck-record.is-spinning .shine.s3 { animation-delay: 0.24s; }
+.deck-record.is-spinning .shine.s4 { animation-delay: 0.36s; }
+@keyframes deck-shine { 0%, 24% { opacity: 1; } 25%, 100% { opacity: 0; } }
+.buddy-deck[data-beat="1"] .deck-led { opacity: 0.4; }
+
+.deck-controls { position: fixed; bottom: 90px; z-index: 42; display: flex; align-items: center; gap: 4px; padding: 5px; animation: buddy-fade-in 400ms ease both; background: #121712ee; border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 0 0 1px #000, 3px 3px 0 #0008; pointer-events: auto; white-space: nowrap; }
+.deck-controls.is-hint { border-color: var(--lcd); animation: deck-hint 0.8s steps(2) infinite; }
+@keyframes deck-hint { 0%, 100% { box-shadow: 0 0 0 1px #000, 3px 3px 0 #0008; } 50% { box-shadow: 0 0 0 1px #000, 0 0 14px #7ec860aa; } }
+.deck-btn { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; background: #1b221b; border: 1px solid var(--border); border-radius: 3px; color: var(--ink); cursor: pointer; transition: border-color 120ms, color 120ms, transform 120ms; }
+.deck-btn svg { width: 9px; height: 9px; image-rendering: pixelated; }
+.deck-btn:hover { border-color: var(--lcd); color: var(--lcd); transform: translateY(-1px); }
+.deck-btn:focus-visible { outline: 2px dashed var(--lcd); outline-offset: 2px; }
+.deck-play { color: var(--lcd); }
+.deck-title { display: inline-flex; align-items: center; gap: 4px; max-width: 130px; overflow: hidden; margin-left: 2px; font-family: var(--font-pixel), monospace; font-size: 6px; line-height: 1.4; color: var(--muted); }
+.deck-title span { overflow: hidden; text-overflow: ellipsis; }
+.deck-title svg { flex: none; width: 7px; height: 8px; }
+.deck-controls.is-hidden { display: none; }
+.deck-controls.is-playing .deck-title { color: #f6cf62; }
+
+.deck-notes { position: absolute; left: 30%; bottom: 70%; width: 0; height: 0; display: none; }
+.buddy-deck.is-playing .deck-notes { display: block; }
+.deck-notes i { position: absolute; left: 0; bottom: 0; width: 9px; height: 10px; color: #f6cf62; opacity: 0; animation: deck-note 2.4s steps(8) infinite; }
+.deck-notes i svg { width: 100%; height: 100%; image-rendering: pixelated; }
+.deck-notes i:nth-child(2) { color: #7ec860; animation-delay: 0.8s; }
+.deck-notes i:nth-child(3) { color: #ff8a80; animation-delay: 1.6s; }
+@keyframes deck-note { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-22px, -46px); } }
+
+.pixel-buddy[data-state="dj-on"] .buddy-sprite { animation: buddy-groove 0.64s steps(2) infinite; }
+@keyframes buddy-groove { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+
+@media (max-width: 767px) {
+  .buddy-deck { width: 68px; height: 54px; bottom: 6px; }
+  .deck-controls { bottom: 68px; padding: 4px; }
+  .deck-btn { width: 22px; height: 22px; }
+  .deck-title { max-width: 80px; }
+  .snow-bank { height: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-bulb, .deck-record .shine, .deck-controls.is-hint, .deck-notes i, .pixel-buddy[data-state="dj-on"] .buddy-sprite { animation: none; }
+}
+@media print { .snowfall, .snow-bank, .buddy-deck { display: none; } }
